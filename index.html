@@ -191,7 +191,16 @@
       flex: 1; border: none; font-size: 16px; background: transparent; outline: none; color: #000;
     }
     .form-input::placeholder { color: #c7c7cc; }
+    select.form-input {
+      appearance: none; -webkit-appearance: none;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%238e8e93' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 4px center;
+      padding-right: 24px;
+    }
     textarea.form-input { min-height: 72px; resize: none; padding: 2px 0; }
+    .recurrence-badge {
+      display: inline-block; font-size: 11px; color: #8e8e93; background: #f2f2f7;
+      border-radius: 4px; padding: 1px 6px; margin-left: 6px; font-weight: 500;
+    }
     .media-section { padding: 8px 16px 16px; }
     .media-buttons { display: flex; gap: 10px; margin-bottom: 12px; }
     .media-btn {
@@ -362,6 +371,22 @@
           <input type="time" class="form-input" id="eventEnd" value="10:00">
         </div>
         <div class="form-row">
+          <div class="form-label">繰り返し</div>
+          <select class="form-input" id="eventRecurrence" onchange="toggleRecurrenceEnd()">
+            <option value="none">なし（この日のみ）</option>
+            <option value="daily">毎日</option>
+            <option value="weekly">毎週</option>
+            <option value="biweekly">隔週</option>
+            <option value="monthly">毎月</option>
+            <option value="bimonthly">隔月</option>
+            <option value="yearly">毎年</option>
+          </select>
+        </div>
+        <div class="form-row" id="recurrenceEndRow" style="display:none">
+          <div class="form-label">終了日</div>
+          <input type="date" class="form-input" id="eventRecurrenceEnd" placeholder="任意">
+        </div>
+        <div class="form-row">
           <div class="form-label">住所</div>
           <input type="text" class="form-input" id="eventAddress" placeholder="住所を入力">
         </div>
@@ -449,10 +474,68 @@
         return false;
       }
     }
+    function parseDateKey(dateStr) {
+      var p = (dateStr || '').split('-').map(Number);
+      if (p.length !== 3 || !p[0]) return null;
+      return new Date(p[0], p[1] - 1, p[2]);
+    }
+    function daysBetween(d1, d2) {
+      var a = Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate());
+      var b = Date.UTC(d2.getFullYear(), d2.getMonth(), d2.getDate());
+      return Math.round((b - a) / 86400000);
+    }
+    function doesEventOccurOn(ev, dateStr) {
+      if (!ev || !dateStr) return false;
+      var startKey = ev.date;
+      if (!startKey) return false;
+      if (!ev.recurrence || ev.recurrence === 'none') {
+        return startKey === dateStr;
+      }
+      var start = parseDateKey(startKey);
+      var target = parseDateKey(dateStr);
+      if (!start || !target) return false;
+      if (target < start) return false;
+      if (ev.recurrenceEnd) {
+        var end = parseDateKey(ev.recurrenceEnd);
+        if (end && target > end) return false;
+      }
+      var diff = daysBetween(start, target);
+      switch (ev.recurrence) {
+        case 'daily':
+          return true;
+        case 'weekly':
+          return start.getDay() === target.getDay();
+        case 'biweekly':
+          return start.getDay() === target.getDay() && diff % 14 === 0;
+        case 'monthly':
+          return start.getDate() === target.getDate();
+        case 'bimonthly': {
+          if (start.getDate() !== target.getDate()) return false;
+          var months = (target.getFullYear() - start.getFullYear()) * 12 + (target.getMonth() - start.getMonth());
+          return months >= 0 && months % 2 === 0;
+        }
+        case 'yearly':
+          return start.getMonth() === target.getMonth() && start.getDate() === target.getDate();
+        default:
+          return startKey === dateStr;
+      }
+    }
     function getEventsForDate(dateStr) {
       return getEvents()
-        .filter(function(e) { return e.date === dateStr; })
+        .filter(function(e) { return doesEventOccurOn(e, dateStr); })
         .sort(function(a, b) { return (a.start || '').localeCompare(b.start || ''); });
+    }
+    function recurrenceLabel(rec) {
+      var map = {
+        none: '', daily: '毎日', weekly: '毎週', biweekly: '隔週',
+        monthly: '毎月', bimonthly: '隔月', yearly: '毎年'
+      };
+      return map[rec] || '';
+    }
+    function toggleRecurrenceEnd() {
+      var val = document.getElementById('eventRecurrence').value;
+      var row = document.getElementById('recurrenceEndRow');
+      if (row) row.style.display = (val && val !== 'none') ? 'flex' : 'none';
     }
 
     function formatDateKey(date) {
@@ -635,7 +718,7 @@
       num.textContent = date.getDate();
       cell.appendChild(num);
 
-      var dayEvents = events.filter(function(e) { return e.date === key; });
+      var dayEvents = events.filter(function(e) { return doesEventOccurOn(e, key); });
       var wrap = document.createElement('div');
       wrap.className = 'day-events';
       var shown = 0, maxShow = 4;
@@ -730,7 +813,7 @@
         var d = new Date(start);
         d.setDate(d.getDate() + i);
         var key = formatDateKey(d);
-        var dayEvents = events.filter(function(e) { return e.date === key; });
+        var dayEvents = events.filter(function(e) { return doesEventOccurOn(e, key); });
         var color = dayColors[d.getDay()];
         var colCls = holidays[key] ? ' week-col holiday-col' : ' week-col';
         bodyHtml += '<div class="' + colCls.trim() + '" data-date="' + key + '">';
@@ -793,9 +876,11 @@
       var copyHtml = showCopy
         ? '<button type="button" class="copy-btn" data-id="' + ev.id + '">コピー</button>'
         : '';
+      var recLabel = recurrenceLabel(ev.recurrence);
+      var recHtml = recLabel ? '<span class="recurrence-badge">' + recLabel + '</span>' : '';
       return '<div class="event-card" data-id="' + ev.id + '">' +
         copyHtml +
-        '<div class="event-time">' + (ev.start || '') + ' – ' + (ev.end || '') + '</div>' +
+        '<div class="event-time">' + (ev.start || '') + ' – ' + (ev.end || '') + recHtml + '</div>' +
         '<div class="event-title">' + escapeHtml(ev.title || '無題') + '</div>' +
         addressHtml +
         (ev.content ? '<div class="event-content">' + escapeHtml(ev.content) + '</div>' : '') +
@@ -1063,6 +1148,9 @@
       document.getElementById('eventTitle').value = '';
       document.getElementById('eventStart').value = '09:00';
       document.getElementById('eventEnd').value = '10:00';
+      document.getElementById('eventRecurrence').value = 'none';
+      document.getElementById('eventRecurrenceEnd').value = '';
+      toggleRecurrenceEnd();
       document.getElementById('eventAddress').value = '';
       document.getElementById('eventContent').value = '';
       renderMediaPreview();
@@ -1081,6 +1169,9 @@
       document.getElementById('eventTitle').value = ev.title || '';
       document.getElementById('eventStart').value = ev.start || '09:00';
       document.getElementById('eventEnd').value = ev.end || '10:00';
+      document.getElementById('eventRecurrence').value = ev.recurrence || 'none';
+      document.getElementById('eventRecurrenceEnd').value = ev.recurrenceEnd || '';
+      toggleRecurrenceEnd();
       document.getElementById('eventAddress').value = ev.address || '';
       document.getElementById('eventContent').value = ev.content || '';
       renderMediaPreview();
@@ -1099,6 +1190,9 @@
       document.getElementById('eventTitle').value = ev.title || '';
       document.getElementById('eventStart').value = '09:00';
       document.getElementById('eventEnd').value = '10:00';
+      document.getElementById('eventRecurrence').value = ev.recurrence || 'none';
+      document.getElementById('eventRecurrenceEnd').value = ev.recurrenceEnd || '';
+      toggleRecurrenceEnd();
       document.getElementById('eventAddress').value = ev.address || '';
       document.getElementById('eventContent').value = ev.content || '';
       renderMediaPreview();
@@ -1115,6 +1209,8 @@
       var date = document.getElementById('eventDate').value;
       var start = document.getElementById('eventStart').value;
       var end = document.getElementById('eventEnd').value;
+      var recurrence = document.getElementById('eventRecurrence').value || 'none';
+      var recurrenceEnd = document.getElementById('eventRecurrenceEnd').value || '';
       var address = document.getElementById('eventAddress').value.trim();
       var content = document.getElementById('eventContent').value.trim();
       if (!date) {
@@ -1126,21 +1222,31 @@
         alert('何か入力してください');
         return;
       }
+      if (recurrence !== 'none' && recurrenceEnd) {
+        var startD = parseDateKey(date);
+        var endD = parseDateKey(recurrenceEnd);
+        if (startD && endD && endD < startD) {
+          alert('終了日は開始日以降にしてください');
+          document.getElementById('eventRecurrenceEnd').focus();
+          return;
+        }
+      }
+      if (recurrence === 'none') recurrenceEnd = '';
       var events = getEvents();
+      var payload = {
+        date: date, title: title, start: start, end: end,
+        recurrence: recurrence, recurrenceEnd: recurrenceEnd,
+        address: address, content: content, media: tempMedia
+      };
       if (editingEventId) {
         var idx = events.findIndex(function(e) { return e.id === editingEventId; });
         if (idx !== -1) {
-          events[idx] = {
-            id: events[idx].id, date: date, title: title, start: start, end: end,
-            address: address, content: content, media: tempMedia
-          };
+          payload.id = events[idx].id;
+          events[idx] = payload;
         }
       } else {
-        events.push({
-          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-          date: date, title: title, start: start, end: end,
-          address: address, content: content, media: tempMedia
-        });
+        payload.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        events.push(payload);
       }
       if (!saveEvents(events)) return;
       closeModal();
