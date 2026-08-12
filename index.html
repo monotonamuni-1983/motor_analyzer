@@ -474,6 +474,22 @@
         return false;
       }
     }
+
+    function convertSupabaseEvent(row) {
+  return {
+    id: row.id,
+    date: row.date,
+    title: row.title,
+    start: row.start,
+    end: row.end,
+    recurrence: row.recurrence,
+    recurrenceEnd: row.recurrence_end,
+    address: row.address,
+    content: row.content,
+    media: row.media
+  };
+}
+
     function parseDateKey(dateStr) {
       var p = (dateStr || '').split('-').map(Number);
       if (p.length !== 3 || !p[0]) return null;
