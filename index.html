@@ -447,24 +447,52 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-// ========================================
+
+  <script>
+    // ========================================
 // Supabase
 // ========================================
 
-const SUPABASE_URL = https://fshqfeqpmhczwykyppng.supabase.co;
-const SUPABASE_KEY = sb_publishable_SoKCbbV4XNM-qr2BsKqQfQ_MRI7mxo_;
+const SUPABASE_URL = 'https://fshqfeqpmhczwykyppng.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_SoKCbbV4XNM-qr2BsKqQfQ_MRI7mxo_';
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
 );
+
 console.log('Supabase client:', supabaseClient);
-  <script>
-    var currentDate = new Date();
-    var selectedDate = new Date();
-    var currentView = 'month';
-    var editingEventId = null;
-    var tempMedia = [];
+
+
+// ========================================
+// Supabase テスト取得
+// ========================================
+
+async function testSupabaseEvents() {
+  const { data, error } = await supabaseClient
+    .from('events')
+    .select('*');
+
+  if (error) {
+    console.error('Supabase events取得エラー:', error);
+    return;
+  }
+
+  console.log('Supabaseから取得したevents:', data);
+}
+
+testSupabaseEvents();
+
+
+// ========================================
+// Schedule
+// ========================================
+
+var currentDate = new Date();
+var selectedDate = new Date();
+var currentView = 'month';
+var editingEventId = null;
+var tempMedia = [];
     var galleryMode = 'date';
     var isCopying = false;
     var currentLightboxItem = null;
