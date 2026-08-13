@@ -446,6 +446,19 @@
     <button type="button" class="lightbox-save" id="lightboxSaveBtn" onclick="event.stopPropagation();saveCurrentLightboxToDevice()">端末に保存</button>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+// ========================================
+// Supabase
+// ========================================
+
+const SUPABASE_URL = https://fshqfeqpmhczwykyppng.supabase.co;
+const SUPABASE_KEY = sb_publishable_SoKCbbV4XNM-qr2BsKqQfQ_MRI7mxo_;
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+console.log('Supabase client:', supabaseClient);
   <script>
     var currentDate = new Date();
     var selectedDate = new Date();
